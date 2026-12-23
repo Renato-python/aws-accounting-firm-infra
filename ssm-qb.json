@@ -1,0 +1,7 @@
+{
+  "commands": [
+    "New-Item -Path 'C:\\Installers' -ItemType Directory -Force",
+    "Read-S3Object -BucketName 'cloudingress-qb-installers-pelle' -Key 'QuickBooksEnterprise.exe' -File 'C:\\Installers\\QuickBooksEnterprise.exe'",
+    "Start-Process -FilePath 'C:\\Installers\\QuickBooksEnterprise.exe' -ArgumentList '-s -a INSTALLDIR=\"C:\\Program Files\\Intuit\\QuickBooks\"' -Wait"
+  ]
+}

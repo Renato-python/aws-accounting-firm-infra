@@ -1,0 +1,15 @@
+@'
+.terraform/
+*.tfstate
+*.tfstate.*
+crash.log
+*.tfvars
+*.pem
+*.ovpn
+.DS_Store
+'@ | Set-Content -Path ".gitignore" -Encoding UTF8
+
+git init
+git branch -M main
+git add .
+git commit -m "Initial commit: AWS accounting firm infrastructure with QuickBooks Enterprise"
