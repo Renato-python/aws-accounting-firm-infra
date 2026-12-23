@@ -122,3 +122,7 @@ terraform destroy
 Cloud Architecture | DevOps | Network Security  
 [GitHub Profile](https://github.com)
 '@ | Set-Content -Path "README.md" -Encoding UTF8
+
+### Architectural Decision: Decoupled Infrastructure & Application Provisioning
+* **Phase 1 — Infrastructure Provisioning (`terraform apply`):** Deploys networking, IAM roles, EC2 instances, and registers the custom SSM Document without blocking Terraform execution on heavy desktop installers.
+* **Phase 2 — Application Configuration (AWS SSM / GitHub Actions):** Triggers the QuickBooks Enterprise installation independently after instance health checks pass, preventing `terraform.tfstate` tainting and simplifying troubleshooting or Golden AMI creation.
