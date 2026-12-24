@@ -8,13 +8,19 @@ data "aws_ami" "al2023" {
   }
 }
 
-data "aws_ami" "windows_2022" {
+# Busca automaticamente a Golden AMI mais recente com o QuickBooks Enterprise 24 pré-instalado
+data "aws_ami" "golden_quickbooks" {
   most_recent = true
-  owners      = ["amazon"]
+  owners      = ["self"]
 
   filter {
     name   = "name"
-    values = ["Windows_Server-2022-English-Full-Base-*"]
+    values = ["golden-windows2022-quickbooks24-*"]
+  }
+
+  filter {
+    name   = "state"
+    values = ["available"]
   }
 }
 
@@ -26,7 +32,7 @@ resource "aws_kms_key" "fiscal_kms" {
   tags = { Name = "accounting-fiscal-kms" }
 }
 
-# IAM Role para permitir que o GitHub Actions / AWS SSM instale o QuickBooks sem abrir portas
+# IAM Role para permitir que o GitHub Actions / AWS SSM gerencie a instância sem abrir portas
 resource "aws_iam_role" "windows_ssm_role" {
   name = "accounting-windows-ssm-role"
 
@@ -43,6 +49,11 @@ resource "aws_iam_role" "windows_ssm_role" {
 resource "aws_iam_role_policy_attachment" "ssm_core" {
   role       = aws_iam_role.windows_ssm_role.name
   policy_arn = "arn:aws:iam::aws:policy/AmazonSSMManagedInstanceCore"
+}
+
+resource "aws_iam_role_policy_attachment" "s3_read_installers" {
+  role       = aws_iam_role.windows_ssm_role.name
+  policy_arn = "arn:aws:iam::aws:policy/AmazonS3ReadOnlyAccess"
 }
 
 resource "aws_iam_instance_profile" "windows_profile" {
@@ -171,9 +182,9 @@ resource "aws_eip" "gateway_eip" {
   tags     = { Name = "accounting-gateway-eip" }
 }
 
-# EC2 2: QuickBooks & File Server (Windows Server 2022 - Sem IP Público)
+# EC2 2: QuickBooks & File Server (Golden AMI - Sem IP Público)
 resource "aws_instance" "quickbooks_server" {
-  ami                         = data.aws_ami.windows_2022.id
+  ami                         = data.aws_ami.golden_quickbooks.id
   instance_type               = "t3.medium"
   subnet_id                   = aws_subnet.private.id
   associate_public_ip_address = false
@@ -192,8 +203,10 @@ resource "aws_instance" "quickbooks_server" {
               <powershell>
               # 1. Criar usuário contador1 para RDP/RemoteApp
               $Password = ConvertTo-SecureString "${var.windows_user_password}" -AsPlainText -Force
-              New-LocalUser -Name "contador1" -Password $Password -FullName "Contador Escritorio" -PasswordNeverExpires
-              Add-LocalGroupMember -Group "Remote Desktop Users" -Member "contador1"
+              if (-not (Get-LocalUser -Name "contador1" -ErrorAction SilentlyContinue)) {
+                  New-LocalUser -Name "contador1" -Password $Password -FullName "Contador Escritorio" -PasswordNeverExpires
+                  Add-LocalGroupMember -Group "Remote Desktop Users" -Member "contador1"
+              }
 
               # 2. Habilitar RDP e RemoteApp em Workgroup
               Set-ItemProperty -Path 'HKLM:\System\CurrentControlSet\Control\Terminal Server' -Name "fDenyTSConnections" -Value 0
@@ -239,13 +252,7 @@ resource "aws_volume_attachment" "fiscal_data_attach" {
   instance_id = aws_instance.quickbooks_server.id
 }
 
-resource "aws_iam_role_policy_attachment" "s3_read_installers" {
-  role       = aws_iam_role.windows_ssm_role.name
-  policy_arn = "arn:aws:iam::aws:policy/AmazonS3ReadOnlyAccess"
-}
-
-@'
-
+# Documento SSM para reinstalação ou atualização automatizada do QuickBooks
 resource "aws_ssm_document" "install_quickbooks" {
   name          = "Install-QuickBooks-Enterprise-24"
   document_type = "Command"
@@ -265,5 +272,5 @@ resource "aws_ssm_document" "install_quickbooks" {
     ]
   })
 }
-'@ | Add-Content -Path "compute.tf" -Encoding UTF8
+
 
